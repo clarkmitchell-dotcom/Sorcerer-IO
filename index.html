@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JJK: Shibuya Incident</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  body { background: #0a0a0f; color: #fff; overflow: hidden; display: flex; justify-content: center; align-items: center; height: 100vh; }
+  canvas { background: #14141f; border: 2px solid #2a2a40; box-shadow: 0 0 30px rgba(0,0,0,0.8); display: block; }
+  
+  /* UI Overlays */
+  .overlay { position: absolute; inset: 0; background: rgba(10, 10, 18, 0.92); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 10; }
+  .hidden { display: none !important; }
+  h1 { font-size: 3rem; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 10px; text-shadow: 0 0 15px #6c5ce7; }
+  p.subtitle { color: #a29bfe; margin-bottom: 30px; font-size: 1.1rem; }
+
+  /* Character Cards */
+  .char-grid { display: flex; gap: 25px; flex-wrap: wrap; justify-content: center; }
+  .char-card { background: #1c1c2e; border: 2px solid #343454; border-radius: 12px; padding: 25px; width: 250px; text-align: center; cursor: pointer; transition: 0.2s; }
+  .char-card:hover { transform: translateY(-8px); border-color: #a29bfe; box-shadow: 0 10px 25px rgba(108, 92, 231, 0.3); }
+  .char-icon { width: 70px; height: 70px; border-radius: 50%; margin: 0 auto 15px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 1.5rem; }
+  .char-card h2 { margin-bottom: 10px; }
+  .char-card p { font-size: 0.9rem; color: #b2bec3; line-height: 1.4; }
+
+  /* HUD */
+  #hud { position: absolute; top: 15px; left: 50%; transform: translateX(-50%); width: 880px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; z-index: 5; }
+  .hud-box { background: rgba(20, 20, 35, 0.85); border: 1px solid #343454; padding: 10px 18px; border-radius: 8px; display: flex; gap: 20px; align-items: center; }
+  .lives { color: #ff7675; font-size: 1.3rem; letter-spacing: 3px; }
+  .coins { color: #ffeaa7; font-weight: bold; font-size: 1.1rem; }
+  
+  /* Ability Bar */
+  #ability-bar { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 15px; z-index: 5; }
+  .skill-slot { background: rgba(20, 20, 35, 0.9); border: 2px solid #343454; border-radius: 8px; padding: 10px 15px; width: 190px; text-align: center; position: relative; transition: 0.15s; }
+  .skill-slot.unlocked { border-color: #00cec9; }
+  .skill-slot.locked { opacity: 0.85; border-color: #636e72; }
+  .skill-key { position: absolute; top: -10px; left: 10px; background: #6c5ce7; color: #fff; font-size: 0.75rem; font-weight: bold; padding: 2px 7px; border-radius: 4px; }
+  .skill-name { font-weight: bold; font-size: 0.95rem; margin-bottom: 4px; }
+  .skill-status { font-size: 0.8rem; color: #ffeaa7; }
+  .cd-bar { height: 4px; background: #00cec9; width: 100%; margin-top: 6px; border-radius: 2px; transition: width 0.1s linear; }
+  .controls-hint { position: absolute; top: 75px; left: 50%; transform: translateX(-50%); font-size: 0.85rem; color: #81ecec; opacity: 0.8; pointer-events: none; }
+</style>
+</head>
+<body>
+
+  <!-- Start / Character Selection Screen -->
+  <div id="select-screen" class="overlay">
+    <h1>Shibuya Incident</h1>
+    <p class="subtitle">Choose your sorcerer to survive the curse onslaught</p>
+    <div class="char-grid">
+      <div class="char-card" onclick="startGame('gojo')">
+        <div class="char-icon" style="background: #0984e3; box-shadow: 0 0 15px #74b9ff;">五条</div>
+        <h2>Satoru Gojo</h2>
+        <p><strong>Basic:</strong> Cursed Energy Blast<br><strong>[1]</strong> Lapse Blue (50c)<br><strong>[2]</strong> Reversal Red (120c)<br><strong>[3]</strong> Hollow Purple (250c)</p>
+      </div>
+      <div class="char-card" onclick="startGame('yuji')">
+        <div class="char-icon" style="background: #d63031; box-shadow: 0 0 15px #ff7675;">虎杖</div>
+        <h2>Yuji Itadori</h2>
+        <p><strong>Basic:</strong> Cursed Punch<br><strong>[1]</strong> Divergent Fist (50c)<br><strong>[2]</strong> Black Flash (120c)<br><strong>[3]</strong> Manji Kick Barrage (250c)</p>
+      </div>
+      <div class="char-card" onclick="startGame('sukuna')">
+        <div class="char-icon" style="background: #6c5ce7; box-shadow: 0 0 15px #a29bfe;">宿儺</div>
+        <h2>Ryomen Sukuna</h2>
+        <p><strong>Basic:</strong> Quick Slash<br><strong>[1]</strong> Dismantle (50c)<br><strong>[2]</strong> Cleave (120c)<br><strong>[3]</strong> Malevolent Shrine (250c)</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-box">
+      <span id="hud-name" style="font-weight:bold; color:#81ecec;">GOJO</span>
+      <span class="lives" id="hud-lives">♥♥♥♥♥</span>
+    </div>
+    <div class="hud-box">
+      <span>Wave: <strong id="hud-wave">1</strong></span>
+      <span class="coins">Coins: <span id="hud-coins">0</span></span>
+    </div>
+  </div>
+  <div id="controls-hint" class="controls-hint hidden">WASD / Arrows: Move | Left Click: Basic Attack | Keys 1, 2, 3: Buy & Cast Iconic Moves</div>
+
+  <!-- Bottom Ability Shop / Cooldown Bar -->
+  <div id="ability-bar" class="hidden"></div>
+
+  <canvas id="gameCanvas" width="900" height="600"></canvas>
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// Game State
+let gameState = 'SELECT';
+let player = null;
+let enemies = [];
+let projectiles = [];
+let aoeEffects = [];
+let particles = [];
+let coins = 0;
+let wave = 1;
+let spawnTimer = 0;
+let invulnTimer = 0;
+const keys = {};
+const mouse = { x: 450, y: 300 };
+
+// Character Definitions
+const CHARACTERS = {
+  gojo: {
+    name: 'Satoru Gojo',
+    color: '#74b9ff',
+    speed: 4.2,
+    basicType: 'ranged',
+    basicColor: '#0984e3',
+    basicDmg: 20,
+    skills: [
+      { id: 0, key: '1', name: 'Lapse Blue', cost: 50, cd: 4, timer: 0, unlocked: false, color: '#0984e3', radius: 110, dmg: 65, desc: 'Pulls & crushes curses' },
+      { id: 1, key: '2', name: 'Reversal Red', cost: 120, cd: 6, timer: 0, unlocked: false, color: '#ff4757', radius: 140, dmg: 130, desc: 'Violent repelling blast' },
+      { id: 2, key: '3', name: 'Hollow Purple', cost: 250, cd: 9, timer: 0, unlocked: false, color: '#a55eea', radius: 190, dmg: 300, desc: 'Annihilates everything' }
+    ]
+  },
+  yuji: {
+    name: 'Yuji Itadori',
+    color: '#ff7675',
+    speed: 4.8,
+    basicType: 'melee',
+    basicColor: '#e17055',
+    basicDmg: 30,
+    skills: [
+      { id: 0, key: '1', name: 'Divergent Fist', cost: 50, cd: 3.5, timer: 0, unlocked: false, color: '#00cec9', radius: 100, dmg: 75, desc: 'Double-impact shockwave' },
+      { id: 1, key: '2', name: 'Black Flash', cost: 120, cd: 5.5, timer: 0, unlocked: false, color: '#d63031', radius: 145, dmg: 160, desc: 'Spatial distortion strike' },
+      { id: 2, key: '3', name: 'Manji Barrage', cost: 250, cd: 8, timer: 0, unlocked: false, color: '#fdcb6e', radius: 200, dmg: 320, desc: 'Relentless AOE combo' }
+    ]
+  },
+  sukuna: {
+    name: 'Ryomen Sukuna',
+    color: '#a29bfe',
+    speed: 4.4,
+    basicType: 'ranged',
+    basicColor: '#dfe6e9',
+    basicDmg: 24,
+    skills: [
+      { id: 0, key: '1', name: 'Dismantle', cost: 50, cd: 3.5, timer: 0, unlocked: false, color: '#dfe6e9', radius: 115, dmg: 70, desc: 'Wide slashing wave' },
+      { id: 1, key: '2', name: 'Cleave', cost: 120, cd: 6, timer: 0, unlocked: false, color: '#ff7675', radius: 150, dmg: 150, desc: 'High-damage shred zone' },
+      { id: 2, key: '3', name: 'Malevolent Shrine', cost: 250, cd: 10, timer: 0, unlocked: false, color: '#d63031', radius: 240, dmg: 350, desc: 'Domain slash storm' }
+    ]
+  }
+};
+
+// Curse Archetypes
+const CURSE_TYPES = [
+  { name: 'Fly Head', hp: 40, speed: 2.3, radius: 14, color: '#55efc4', type: 'melee', reward: 15 },
+  { name: 'Transfigured Human', hp: 85, speed: 1.7, radius: 18, color: '#fab1a0', type: 'melee', reward: 25 },
+  { name: 'Ranged Curse Spirit', hp: 65, speed: 1.4, radius: 17, color: '#a29bfe', type: 'ranged', reward: 30, shootCd: 150 },
+  { name: 'Special Grade Curse', hp: 220, speed: 1.1, radius: 26, color: '#e84393', type: 'ranged', reward: 65, shootCd: 110 }
+];
+
+// Input Listeners
+window.addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (gameState === 'PLAYING') {
+    if (e.key === '1') handleSkillInput(0);
+    if (e.key === '2') handleSkillInput(1);
+    if (e.key === '3') handleSkillInput(2);
+  }
+});
+window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - rect.left;
+  mouse.y = e.clientY - rect.top;
+});
+canvas.addEventListener('mousedown', () => {
+  if (gameState === 'PLAYING') basicAttack();
+});
+
+function startGame(charKey) {
+  const template = CHARACTERS[charKey];
+  player = {
+    x: canvas.width / 2,
+    y: canvas.height / 2,
+    radius: 18,
+    lives: 5,
+    attackCd: 0,
+    ...JSON.parse(JSON.stringify(template))
+  };
+  coins = 0;
+  wave = 1;
+  enemies = [];
+  projectiles = [];
+  aoeEffects = [];
+  particles = [];
+  invulnTimer = 0;
+  gameState = 'PLAYING';
+
+  document.getElementById('select-screen').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  document.getElementById('controls-hint').classList.remove('hidden');
+  document.getElementById('ability-bar').classList.remove('hidden');
+  document.getElementById('hud-name').textContent = player.name.toUpperCase();
+  updateHUD();
+  renderAbilityBar();
+}
+
+function resetToSelect() {
+  gameState = 'SELECT';
+  document.getElementById('select-screen').classList.remove('hidden');
+  document.getElementById('hud').classList.add('hidden');
+  document.getElementById('controls-hint').classList.add('hidden');
+  document.getElementById('ability-bar').classList.add('hidden');
+}
+
+function updateHUD() {
+  document.getElementById('hud-lives').textContent = '♥'.repeat(Math.max(0, player.lives));
+  document.getElementById('hud-coins').textContent = coins;
+  document.getElementById('hud-wave').textContent = wave;
+}
+
+function renderAbilityBar() {
+  const bar = document.getElementById('ability-bar');
+  bar.innerHTML = '';
+  player.skills.forEach(skill => {
+    const slot = document.createElement('div');
+    slot.className = `skill-slot ${skill.unlocked ? 'unlocked' : 'locked'}`;
+    slot.id = `skill-slot-${skill.id}`;
+    slot.innerHTML = `<div class="skill-key">${skill.key}</div><div class="skill-name">${skill.name}</div><div class="skill-status" id="skill-status-${skill.id}">${skill.unlocked ? 'READY' : `Buy: ${skill.cost} Coins`}</div><div class="cd-bar" id="skill-cd-${skill.id}" style="width: ${skill.unlocked ? '100%' : '0%'}"></div>`;
+    bar.appendChild(slot);
+  });
+}
+
+function handleSkillInput(index) {
+  const skill = player.skills[index];
+  if (!skill.unlocked) {
+    if (coins >= skill.cost) {
+      coins -= skill.cost;
+      skill.unlocked = true;
+      updateHUD();
+      renderAbilityBar();
+      spawnParticles(player.x, player.y, '#ffeaa7', 20);
+    }
+    return;
+  }
+  if (skill.timer <= 0) {
+    castSkill(skill);
+    skill.timer = skill.cd;
+  }
+}
+
+function basicAttack() {
+  if (player.attackCd > 0) return;
+  player.attackCd = 18;
+  const angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+
+  if (player.basicType === 'ranged') {
+    projectiles.push({
+      x: player.x, y: player.y,
+      vx: Math.cos(angle) * 9, vy: Math.sin(angle) * 9,
+      radius: 6, dmg: player.basicDmg, color: player.basicColor, fromPlayer: true, life: 70
+    });
+  } else {
+    const hitX = player.x + Math.cos(angle) * 35;
+    const hitY = player.y + Math.sin(angle) * 35;
+    aoeEffects.push({
+      x: hitX, y: hitY, radius: 42, maxRadius: 42, color: player.basicColor, alpha: 0.8, duration: 10
+    });
+    damageEnemiesInArea(hitX, hitY, 45, player.basicDmg);
+  }
+}
+
+function castSkill(skill) {
+  const targetX = Math.max(40, Math.min(canvas.width - 40, mouse.x));
+  const targetY = Math.max(40, Math.min(canvas.height - 40, mouse.y));
+
+  aoeEffects.push({
+    x: targetX, y: targetY,
+    radius: 15, maxRadius: skill.radius,
+    color: skill.color, alpha: 0.9, duration: 35,
+    isPull: skill.name === 'Lapse Blue'
+  });
+
+  damageEnemiesInArea(targetX, targetY, skill.radius, skill.dmg);
+  spawnParticles(targetX, targetY, skill.color, 35);
+}
+
+function damageEnemiesInArea(x, y, radius, dmg) {
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    const dist = Math.hypot(e.x - x, e.y - y);
+    if (dist <= radius + e.radius) {
+      e.hp -= dmg;
+      spawnParticles(e.x, e.y, '#fff', 6);
+      if (e.hp <= 0) {
+        coins += e.reward;
+        spawnParticles(e.x, e.y, e.color, 18);
+        enemies.splice(i, 1);
+        updateHUD();
+      }
+    }
+  }
+}
+
+function spawnParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = Math.random() * 4 + 1;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 25 + Math.random() * 15,
+      color,
+      size: Math.random() * 4 + 2
+    });
+  }
+}
+function spawnEnemy() {
+  let x, y;
+  if (Math.random() < 0.5) {
+    x = Math.random() < 0.5 ? -20 : canvas.width + 20;
+    y = Math.random() * canvas.height;
+  } else {
+    x = Math.random() * canvas.width;
+    y = Math.random() < 0.5 ? -20 : canvas.height + 20;
+  }
+
+  let maxPool = Math.min(CURSE_TYPES.length, 1 + Math.floor(wave / 1.5));
+  const template = CURSE_TYPES[Math.floor(Math.random() * maxPool)];
+  const hpScale = 1 + (wave - 1) * 0.15;
+
+  enemies.push({
+    ...template,
+    x, y,
+    hp: Math.round(template.hp * hpScale),
+    maxHp: Math.round(template.hp * hpScale),
+    timer: Math.random() * 60
+  });
+}
+
+function damagePlayer() {
+  if (invulnTimer > 0) return;
+  player.lives--;
+  invulnTimer = 75;
+  spawnParticles(player.x, player.y, '#ff7675', 25);
+  updateHUD();
+
+  if (player.lives <= 0) {
+    resetToSelect();
+  }
+}
+
+function update() {
+  if (gameState !== 'PLAYING') return;
+
+  // Player Movement
+  let dx = 0, dy = 0;
+  if (keys['w'] || keys['arrowup']) dy -= 1;
+  if (keys['s'] || keys['arrowdown']) dy += 1;
+  if (keys['a'] || keys['arrowleft']) dx -= 1;
+  if (keys['d'] || keys['arrowright']) dx += 1;
+  if (dx !== 0 && dy !== 0) { dx *= 0.707; dy *= 0.707; }
+
+  player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x + dx * player.speed));
+  player.y = Math.max(player.radius, Math.min(canvas.height - player.radius, player.y + dy * player.speed));
+
+  if (player.attackCd > 0) player.attackCd--;
+  if (invulnTimer > 0) invulnTimer--;
+
+  // Update Skill Cooldowns
+  player.skills.forEach(skill => {
+    if (skill.unlocked && skill.timer > 0) {
+      skill.timer = Math.max(0, skill.timer - 1 / 60);
+      const statusEl = document.getElementById(`skill-status-${skill.id}`);
+      const cdEl = document.getElementById(`skill-cd-${skill.id}`);
+      if (statusEl && cdEl) {
+        statusEl.textContent = skill.timer > 0 ? `${skill.timer.toFixed(1)}s` : 'READY';
+        cdEl.style.width = `${((skill.cd - skill.timer) / skill.cd) * 100}%`;
+      }
+    }
+  });
+
+  // Wave & Enemy Spawning
+  spawnTimer++;
+  const spawnRate = Math.max(35, 110 - wave * 8);
+  if (spawnTimer >= spawnRate) {
+    spawnEnemy();
+    spawnTimer = 0;
+  }
+  if (coins >= wave * 120) {
+    wave++;
+    updateHUD();
+  }
+
+  // Update Projectiles
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life--;
+
+    if (p.fromPlayer) {
+      for (let j = enemies.length - 1; j >= 0; j--) {
+        const e = enemies[j];
+        if (Math.hypot(p.x - e.x, p.y - e.y) < p.radius + e.radius) {
+          e.hp -= p.dmg;
+          spawnParticles(p.x, p.y, p.color, 8);
+          p.life = 0;
+          if (e.hp <= 0) {
+            coins += e.reward;
+            spawnParticles(e.x, e.y, e.color, 18);
+            enemies.splice(j, 1);
+            updateHUD();
+          }
+          break;
+        }
+      }
+    } else {
+      if (Math.hypot(p.x - player.x, p.y - player.y) < p.radius + player.radius) {
+        damagePlayer();
+        p.life = 0;
+      }
+    }
+
+    if (p.life <= 0) projectiles.splice(i, 1);
+  }
+
+  // Update Enemies
+  enemies.forEach(e => {
+    const angle = Math.atan2(player.y - e.y, player.x - e.x);
+    const dist = Math.hypot(player.x - e.x, player.y - e.y);
+
+    if (e.type === 'melee' || dist > 230) {
+      e.x += Math.cos(angle) * e.speed;
+      e.y += Math.sin(angle) * e.speed;
+    }
+
+    if (e.type === 'ranged') {
+      e.timer++;
+      if (e.timer >= e.shootCd) {
+        e.timer = 0;
+        projectiles.push({
+          x: e.x, y: e.y,
+          vx: Math.cos(angle) * 4.5, vy: Math.sin(angle) * 4.5,
+          radius: 6, color: '#fd79a8', fromPlayer: false, life: 120
+        });
+      }
+    }
+
+    if (dist < e.radius + player.radius) {
+      damagePlayer();
+    }
+  });
+
+  // Update AOE Visuals & Lapse Blue Pull
+  for (let i = aoeEffects.length - 1; i >= 0; i--) {
+    const aoe = aoeEffects[i];
+    aoe.radius += (aoe.maxRadius - aoe.radius) * 0.25;
+    aoe.alpha -= 0.025;
+    aoe.duration--;
+
+    if (aoe.isPull) {
+      enemies.forEach(e => {
+        const d = Math.hypot(aoe.x - e.x, aoe.y - e.y);
+        if (d < aoe.maxRadius * 1.4 && d > 10) {
+          const pullAngle = Math.atan2(aoe.y - e.y, aoe.x - e.x);
+          e.x += Math.cos(pullAngle) * 3.5;
+          e.y += Math.sin(pullAngle) * 3.5;
+        }
+      });
+    }
+
+    if (aoe.duration <= 0 || aoe.alpha <= 0) aoeEffects.splice(i, 1);
+  }
+
+  // Update Particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.x += pt.vx;
+    pt.y += pt.vy;
+    pt.life--;
+    if (pt.life <= 0) particles.splice(i, 1);
+  }
+}
+
+function drawShibuyaBackground() {
+  ctx.fillStyle = '#14141f';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Shibuya Scramble Crosswalk & Street Grid
+  ctx.fillStyle = '#1e1e2e';
+  ctx.fillRect(0, 230, canvas.width, 140);
+  ctx.fillRect(380, 0, 140, canvas.height);
+
+  // Crosswalk stripes
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  for (let x = 260; x <= 620; x += 30) {
+    ctx.fillRect(x, 240, 16, 120);
+  }
+  for (let y = 120; y <= 460; y += 30) {
+    ctx.fillRect(390, y, 120, 16);
+  }
+
+  // Shibuya Neon Signs / Building Corners
+  ctx.strokeStyle = 'rgba(108, 92, 231, 0.25)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(20, 20, 330, 180);
+  ctx.strokeRect(550, 20, 330, 180);
+  ctx.strokeRect(20, 400, 330, 180);
+  ctx.strokeRect(550, 400, 330, 180);
+}
+
+function draw() {
+  drawShibuyaBackground();
+  if (gameState !== 'PLAYING') return;
+
+  // Draw AOE Effects
+  aoeEffects.forEach(aoe => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(aoe.x, aoe.y, aoe.radius, 0, Math.PI * 2);
+    ctx.fillStyle = aoe.color;
+    ctx.globalAlpha = Math.max(0, aoe.alpha * 0.45);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.globalAlpha = Math.max(0, aoe.alpha);
+    ctx.strokeStyle = aoe.color;
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  // Draw Projectiles
+  projectiles.forEach(p => {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+    ctx.fillStyle = p.color;
+    ctx.shadowBlur = 10;
+    ctx.shadowColor = p.color;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  });
+
+  // Draw Enemies & Health Bars
+  enemies.forEach(e => {
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
+    ctx.fillStyle = e.color;
+    ctx.fill();
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const barW = e.radius * 2;
+    ctx.fillStyle = '#2d3436';
+    ctx.fillRect(e.x - e.radius, e.y - e.radius - 10, barW, 5);
+    ctx.fillStyle = '#ff7675';
+    ctx.fillRect(e.x - e.radius, e.y - e.radius - 10, barW * (e.hp / e.maxHp), 5);
+  });
+
+  // Draw Player
+  if (invulnTimer % 10 < 5) {
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+    ctx.fillStyle = player.color;
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = player.color;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // Draw Particles
+  particles.forEach(pt => {
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(pt.x, pt.y, pt.size, pt.size);
+  });
+
+  // Aim Reticle
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(mouse.x, mouse.y, 12, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
